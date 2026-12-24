@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.10", "3.13"]
+        include:
+          - os: ubuntu-latest
+            python: "3.10"
+            numpy: "numpy==1.24.*"
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install ".[preview]" ${{ matrix.numpy }}
+      - run: python -m unittest discover -s tests -v
+
+  lint-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: python -m pip install ruff==0.17.8 build
+      - run: ruff check .
+      - run: python -m build
+
+  bonedry-and-gltf-validator:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: python -m pip install ".[preview]"
+      - name: Install the BoneDry v0.2.0 release binary
+        run: |
+          curl -sSfLO https://github.com/wrong-nebula/bonedry/releases/download/v0.2.0/bonedry-linux-x86_64.tar.gz
+          echo "bfde84eb3750ac05fd2ba50cca4dab8423e83b8ca3776bfcbca9ad2a5cafb1d1  bonedry-linux-x86_64.tar.gz" | sha256sum --check
+          mkdir "$RUNNER_TEMP/bonedry"
+          tar -xzf bonedry-linux-x86_64.tar.gz -C "$RUNNER_TEMP/bonedry"
+          dirname "$(find "$RUNNER_TEMP/bonedry" -type f -name bonedry | head -1)" >> "$GITHUB_PATH"
+      - name: End-to-end tests must run, not skip
+        run: |
+          bonedry --version
+          python -m unittest discover -s tests -p "test_bonedry_e2e.py" -v 2>&1 | tee e2e.log
+          ! grep -q skipped e2e.log
+        shell: bash -eo pipefail {0}
+      - name: Khronos glTF Validator on a freshly rigged and restored file
+        run: |
+          npm install --ignore-scripts --no-save gltf-validator@2.0.0-dev.3.10
+          cp -r examples/mannequin out
+          (cd out && bonedry eval --out rigged.glb walk.bd)
+          glbrestore restore out/source.glb out/rigged.glb out/restored.glb
+          node scripts/validate_gltf.mjs out/restored.glb

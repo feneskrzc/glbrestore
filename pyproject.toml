@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "glbrestore"
+description = "Restore UVs, textures, materials, normals and tangents to rigged GLB assets without compromising skeletal animation or skinning."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Fehmi Enes Kirazci" }]
+keywords = ["gltf", "glb", "uv", "textures", "skinning", "rigging", "game-assets"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Multimedia :: Graphics :: 3D Modeling",
+]
+dependencies = ["numpy>=1.24"]
+dynamic = ["version"]
+
+[project.optional-dependencies]
+preview = ["pillow>=10"]
+
+[project.scripts]
+glbrestore = "glbrestore.__main__:main"
+
+[project.urls]
+Repository = "https://github.com/feneskrzc/glbrestore"
+Changelog = "https://github.com/feneskrzc/glbrestore/blob/main/CHANGELOG.md"
+
+[tool.setuptools.dynamic]
+version = { attr = "glbrestore.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 180
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+ignore = ["B905"]  # zip() without strict= is fine here
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B023", "S"]  # lambdas there run immediately
+"benchmarks/*" = ["S"]
+"examples/*" = ["S"]
